@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Smart LED Control</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+  <style>
+    body {
+      margin:0;
+      font-family: Arial;
+      background:#0f172a;
+      color:white;
+      text-align:center;
+    }
+
+    .container {
+      padding:20px;
+    }
+
+    .card {
+      background:#1e293b;
+      border-radius:15px;
+      padding:20px;
+      margin:10px;
+      box-shadow:0 4px 10px rgba(0,0,0,0.5);
+    }
+
+    .btn {
+      width:120px;
+      height:60px;
+      margin:10px;
+      font-size:16px;
+      border:none;
+      border-radius:12px;
+      color:white;
+      cursor:pointer;
+    }
+
+    .on { background:#22c55e; }
+    .off { background:#ef4444; }
+
+    .status {
+      margin:10px;
+      font-size:14px;
+    }
+
+    input {
+      padding:10px;
+      border-radius:10px;
+      border:none;
+      margin:10px;
+      width:200px;
+    }
+
+    .hidden { display:none; }
+  </style>
+</head>
+
+<body>
+
+<div id="loginPage" class="container">
+  <h2>🔐 Login</h2>
+  <input type="password" id="password" placeholder="Enter Password"><br>
+  <button class="btn on" onclick="login()">Login</button>
+</div>
+
+<div id="appPage" class="container hidden">
+
+  <h2>🌍 Smart LED Control</h2>
+
+  <div class="status" id="connStatus">🔴 Disconnected</div>
+
+  <div id="buttons"></div>
+
+</div>
+
+<script>
+
+// ==========================
+// USER SETTINGS
+// ==========================
+
+// Change this password
+const APP_PASSWORD = "1234";
+
+// Unique MQTT topics
+const CONTROL_TOPIC = "home/thalay123/led/control";
+const STATUS_TOPIC  = "home/thalay123/led/status";
+
+// ==========================
+// VARIABLES
+// ==========================
+
+let client;
+let states = [0,0,0,0];
+
+// ==========================
+// LOGIN FUNCTION
+// ==========================
+
+function login(){
+  let pass = document.getElementById("password").value;
+
+  if(pass === APP_PASSWORD){
+    document.getElementById("loginPage").classList.add("hidden");
+    document.getElementById("appPage").classList.remove("hidden");
+
+    startMQTT();
+  } else {
+    alert("Wrong Password");
+  }
+}
+
+// ==========================
+// MQTT CONNECTION
+// ==========================
+
+function startMQTT(){
+
+  // Connect via WebSockets
+  client = mqtt.connect("wss://broker.hivemq.com:8884/mqtt");
+
+  client.on("connect", ()=>{
+    document.getElementById("connStatus").innerHTML = "🟢 Connected";
+
+    // Subscribe to LED status updates
+    client.subscribe(STATUS_TOPIC);
+  });
+
+  client.on("reconnect", ()=>{
+    document.getElementById("connStatus").innerHTML = "🟡 Reconnecting...";
+  });
+
+  client.on("offline", ()=>{
+    document.getElementById("connStatus").innerHTML = "🔴 Offline";
+  });
+
+  client.on("message", (topic, message)=>{
+    let msg = message.toString();
+
+    // Format: "0,1"
+    let parts = msg.split(",");
+    let led = parseInt(parts[0]);
+    let state = parseInt(parts[1]);
+
+    states[led] = state;
+
+    drawUI();
+  });
+
+  drawUI();
+}
+
+// ==========================
+// DRAW UI
+// ==========================
+
+function drawUI(){
+  let html = "";
+
+  for(let i=0;i<4;i++){
+
+    let stateText = states[i] ? "ON" : "OFF";
+    let cls = states[i] ? "on":"off";
+
+    html += `
+      <div class="card">
+        <h3>LED ${i+1}</h3>
+        <button class="btn ${cls}" onclick="toggle(${i})">
+          ${stateText}
+        </button>
+      </div>
+    `;
+  }
+
+  document.getElementById("buttons").innerHTML = html;
+}
+
+// ==========================
+// TOGGLE LED
+// ==========================
+
+function toggle(i){
+  states[i] = !states[i];
+
+  // Send command
+  let msg = i + "," + (states[i] ? 1:0);
+  client.publish(CONTROL_TOPIC, msg);
+
+  drawUI();
+}
+
+</script>
+
+</body>
+</html>
